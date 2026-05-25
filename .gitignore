@@ -1,0 +1,6 @@
+.env
+__pycache__/
+*.pyc
+.mage_temp/
+.DS_Store
+/tmp/

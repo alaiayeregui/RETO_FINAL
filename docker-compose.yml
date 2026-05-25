@@ -1,0 +1,85 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: iot_rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iot_net
+
+  mage:
+    build:
+      context: .
+      dockerfile: Dockerfile.mage
+    container_name: iot_mage
+    command: mage start ${PROJECT_NAME:-default_repo}
+    ports:
+      - "6789:6789"
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /home/src
+      RABBITMQ_HOST: iot_rabbitmq
+      RABBITMQ_PORT: 5672
+      CSV_DATA_PATH: /home/src/default_repo/global_climate_energy_2020_2024.csv
+    volumes:
+      - .:/home/src
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - iot_net
+
+  # Optional local Elasticsearch for development (disable on Azure if using managed ES)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.0
+    container_name: iot_elasticsearch
+    profiles:
+      - local-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - ELASTIC_PASSWORD=${ELASTICSEARCH_PASSWORD:-changeme}
+      - xpack.security.http.ssl.enabled=false
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    networks:
+      - iot_net
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.12.0
+    container_name: iot_kibana
+    profiles:
+      - local-es
+    ports:
+      - "5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_USER:-elastic}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:-changeme}
+    depends_on:
+      - elasticsearch
+    networks:
+      - iot_net
+
+volumes:
+  rabbitmq_data:
+  es_data:
+
+networks:
+  iot_net:
+    driver: bridge

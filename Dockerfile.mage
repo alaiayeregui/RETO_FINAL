@@ -1,0 +1,10 @@
+FROM mageai/mageai:latest
+
+WORKDIR /home/src
+
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+COPY . /home/src
+
+ENV PYTHONPATH=/home/src
